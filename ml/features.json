@@ -1,0 +1,26 @@
+{
+  "schema_version": "0.1.0-draft",
+  "timezone": "UTC",
+  "timestamp_format": "ISO-8601-ms",
+  "rerank_service": {
+    "method": "GET",
+    "path": "/rerank/{user_id}",
+    "port_env": "ML_SCORER_PORT",
+    "default_port": 8002
+  },
+  "redis_inputs": {
+    "recent_interactions_key_pattern": "recent:{user_id}",
+    "recent_item_format": "content_id|action",
+    "als_recs_key_pattern": "rec:als:{user_id}",
+    "popular_fallback_key_pattern": "rec:popular:{language}",
+    "pubsub_channels_published": [
+      "ch:actions",
+      "ch:atrisk"
+    ]
+  },
+  "features": {
+    "churn": [],
+    "rerank": []
+  },
+  "todo": "Populate feature definitions, types, and sources after 0:00 kick-off."
+}

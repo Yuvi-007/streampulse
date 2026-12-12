@@ -104,7 +104,7 @@
 | `alerts:active` | hash | spark | Field = `{scope}:{target}` (e.g., `cdn_node:PUN-01`, `city:Pune`) -> JSON |
 | `rec:{user_id}` | string (JSON) | ml | Top 50 `[{content_id, score}]` from ALS |
 | `rec:popular:{language}` | string (JSON) | ml | Cold-start fallback list |
-| `recent:{user_id}` | zset (TTL 900s) | spark | Member `content_id:action`, score = epoch ms |
+| `recent:{user_id}` | zset (TTL 900s) | spark | Member `content_id|action`, score = epoch ms |
 | `session:{session_id}` | hash (TTL 120s) | ml-scorer | `churn_score`, `bitrate_kbps`, `cdn_node`, `last_action` |
 | `atrisk:sessions` | zset | ml-scorer | `session_id` -> `churn_score` (>= 0.6) |
 | `recovered:count` | string | ml-scorer | Sessions whose score fell < 0.4 after switch |
