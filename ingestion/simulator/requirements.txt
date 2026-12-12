@@ -1,0 +1,9 @@
+confluent-kafka
+faker
+fastapi
+uvicorn[standard]
+redis
+numpy
+pandas
+pyarrow
+orjson

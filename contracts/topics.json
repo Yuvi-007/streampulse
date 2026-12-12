@@ -1,0 +1,95 @@
+{
+  "broker_defaults": {
+    "default.replication.factor": 3,
+    "min.insync.replicas": 2,
+    "unclean.leader.election.enable": false,
+    "auto.create.topics.enable": false
+  },
+  "producer_defaults": {
+    "acks": "all",
+    "enable.idempotence": true,
+    "linger.ms": 20,
+    "compression.type": "lz4",
+    "batch.size": 65536
+  },
+  "topics": [
+    {
+      "name": "player_heartbeat",
+      "key": "session_id",
+      "partitions": 6,
+      "replication_factor": 3,
+      "min_insync_replicas": 2,
+      "producers": [
+        "simulator"
+      ],
+      "consumers": [
+        "spark-stream",
+        "ml-scorer"
+      ]
+    },
+    {
+      "name": "engagement_event",
+      "key": "user_id",
+      "partitions": 3,
+      "replication_factor": 3,
+      "min_insync_replicas": 2,
+      "producers": [
+        "simulator",
+        "backend"
+      ],
+      "consumers": [
+        "spark-stream"
+      ]
+    },
+    {
+      "name": "qoe_alerts",
+      "key": "cdn_node",
+      "partitions": 3,
+      "replication_factor": 3,
+      "min_insync_replicas": 2,
+      "producers": [
+        "spark-stream"
+      ],
+      "consumers": [
+        "ops"
+      ]
+    },
+    {
+      "name": "player_actions",
+      "key": "session_id",
+      "partitions": 3,
+      "replication_factor": 3,
+      "min_insync_replicas": 2,
+      "producers": [
+        "ml-scorer"
+      ],
+      "consumers": [
+        "simulator"
+      ]
+    },
+    {
+      "name": "cdn_commands",
+      "key": "cdn_node",
+      "partitions": 1,
+      "replication_factor": 3,
+      "min_insync_replicas": 2,
+      "producers": [
+        "backend"
+      ],
+      "consumers": [
+        "simulator"
+      ]
+    },
+    {
+      "name": "dead_letter",
+      "key": null,
+      "partitions": 1,
+      "replication_factor": 3,
+      "min_insync_replicas": 2,
+      "producers": [
+        "spark-stream"
+      ],
+      "consumers": []
+    }
+  ]
+}
