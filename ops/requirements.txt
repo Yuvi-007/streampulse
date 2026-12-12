@@ -1,0 +1,6 @@
+confluent-kafka
+fastapi
+uvicorn[standard]
+redis
+httpx
+orjson

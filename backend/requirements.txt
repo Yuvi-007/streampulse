@@ -1,0 +1,8 @@
+confluent-kafka
+fastapi
+uvicorn[standard]
+redis
+duckdb
+pyarrow
+httpx
+orjson

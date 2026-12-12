@@ -1,0 +1,285 @@
+name: streampulse
+
+networks:
+  streampulse-net:
+    driver: bridge
+
+volumes:
+  kafka1-data:
+  kafka2-data:
+  kafka3-data:
+  redis-data:
+  spark-checkpoints:
+  ivy-cache:
+
+services:
+  # ==================== PROFILE: CORE ====================
+  kafka1:
+    image: apache/kafka:4.1.2
+    container_name: sp-kafka1
+    hostname: kafka1
+    profiles: ["core"]
+    env_file:
+      - ../ingestion/kafka/kafka.env
+    environment:
+      CLUSTER_ID: ${KAFKA_CLUSTER_ID:-MkU3OEVBNTcwNTJENDM2Qk}
+      KAFKA_NODE_ID: 1
+      KAFKA_LISTENERS: PLAINTEXT://0.0.0.0:9092,CONTROLLER://kafka1:9093,EXTERNAL://0.0.0.0:29092
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka1:9092,EXTERNAL://localhost:29092
+    ports:
+      - "29092:29092"
+    volumes:
+      - kafka1-data:/var/lib/kafka/data
+    networks: [streampulse-net]
+    healthcheck:
+      # Zero-JVM TCP probe on the PLAINTEXT listener (bash /dev/tcp ships in apache/kafka:4.1.2)
+      test: ["CMD-SHELL", "timeout 2 bash -c '</dev/tcp/127.0.0.1/9092' || exit 1"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+      start_period: 10s
+
+  kafka2:
+    image: apache/kafka:4.1.2
+    container_name: sp-kafka2
+    hostname: kafka2
+    profiles: ["core"]
+    env_file:
+      - ../ingestion/kafka/kafka.env
+    environment:
+      CLUSTER_ID: ${KAFKA_CLUSTER_ID:-MkU3OEVBNTcwNTJENDM2Qk}
+      KAFKA_NODE_ID: 2
+      KAFKA_LISTENERS: PLAINTEXT://0.0.0.0:9092,CONTROLLER://kafka2:9093,EXTERNAL://0.0.0.0:29093
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka2:9092,EXTERNAL://localhost:29093
+    ports:
+      - "29093:29093"
+    volumes:
+      - kafka2-data:/var/lib/kafka/data
+    networks: [streampulse-net]
+    healthcheck:
+      # Zero-JVM TCP probe on the PLAINTEXT listener (bash /dev/tcp ships in apache/kafka:4.1.2)
+      test: ["CMD-SHELL", "timeout 2 bash -c '</dev/tcp/127.0.0.1/9092' || exit 1"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+      start_period: 10s
+
+  kafka3:
+    image: apache/kafka:4.1.2
+    container_name: sp-kafka3
+    hostname: kafka3
+    profiles: ["core"]
+    env_file:
+      - ../ingestion/kafka/kafka.env
+    environment:
+      CLUSTER_ID: ${KAFKA_CLUSTER_ID:-MkU3OEVBNTcwNTJENDM2Qk}
+      KAFKA_NODE_ID: 3
+      KAFKA_LISTENERS: PLAINTEXT://0.0.0.0:9092,CONTROLLER://kafka3:9093,EXTERNAL://0.0.0.0:29094
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka3:9092,EXTERNAL://localhost:29094
+    ports:
+      - "29094:29094"
+    volumes:
+      - kafka3-data:/var/lib/kafka/data
+    networks: [streampulse-net]
+    healthcheck:
+      # Zero-JVM TCP probe on the PLAINTEXT listener (bash /dev/tcp ships in apache/kafka:4.1.2)
+      test: ["CMD-SHELL", "timeout 2 bash -c '</dev/tcp/127.0.0.1/9092' || exit 1"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+      start_period: 10s
+
+  kafka-init:
+    image: apache/kafka:4.1.2
+    container_name: sp-kafka-init
+    profiles: ["core"]
+    depends_on:
+      kafka1: { condition: service_healthy }
+      kafka2: { condition: service_healthy }
+      kafka3: { condition: service_healthy }
+    volumes:
+      - ../ingestion/kafka/create_topics.sh:/scripts/create_topics.sh:ro
+    entrypoint: ["/bin/sh", "/scripts/create_topics.sh"]
+    networks: [streampulse-net]
+    restart: "no"
+
+  kafka-ui:
+    image: ghcr.io/kafbat/kafka-ui:latest
+    container_name: sp-kafka-ui
+    profiles: ["core"]
+    depends_on:
+      kafka1: { condition: service_healthy }
+      kafka2: { condition: service_healthy }
+      kafka3: { condition: service_healthy }
+    environment:
+      KAFKA_CLUSTERS_0_NAME: streampulse
+      KAFKA_CLUSTERS_0_BOOTSTRAPSERVERS: kafka1:9092,kafka2:9092,kafka3:9092
+    ports:
+      - "8080:8080"
+    networks: [streampulse-net]
+
+  redis:
+    image: redis:8.2-alpine
+    container_name: sp-redis
+    profiles: ["core"]
+    command: ["redis-server", "--appendonly", "yes"]
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis-data:/data
+    networks: [streampulse-net]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  # ==================== PROFILE: STREAM ====================
+  simulator:
+    build:
+      context: ../ingestion/simulator
+    container_name: sp-simulator
+    profiles: ["stream"]
+    env_file:
+      - ../.env
+    depends_on:
+      kafka1: { condition: service_healthy, required: false }
+      redis:  { condition: service_healthy, required: false }
+    ports:
+      - "8001:8001"
+    volumes:
+      - ../data:/data
+      - ../contracts:/contracts:ro
+    networks: [streampulse-net]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8001/health')"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  spark-stream:
+    build:
+      context: ../spark
+    container_name: sp-spark-stream
+    profiles: ["stream"]
+    env_file:
+      - ../.env
+    environment:
+      SPARK_MASTER: local[6]
+      SPARK_DRIVER_MEMORY: 3g
+    depends_on:
+      kafka1: { condition: service_healthy, required: false }
+      redis:  { condition: service_healthy, required: false }
+    ports:
+      - "4040:4040"
+    volumes:
+      - ../spark:/app/spark
+      - ../contracts:/contracts:ro
+      - ../data:/data
+      - spark-checkpoints:/data/checkpoints
+      - ivy-cache:/home/spark/.ivy2
+    networks: [streampulse-net]
+    command: ["python3", "/app/spark/streaming/main.py"]
+
+  ml-scorer:
+    build:
+      context: ../ml
+    container_name: sp-ml-scorer
+    profiles: ["stream"]
+    env_file:
+      - ../.env
+    depends_on:
+      kafka1: { condition: service_healthy, required: false }
+      redis:  { condition: service_healthy, required: false }
+    ports:
+      - "8002:8002"
+    volumes:
+      - ../data:/data
+      - ../contracts:/contracts:ro
+    networks: [streampulse-net]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8002/health')"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  ops:
+    build:
+      context: ../ops
+    container_name: sp-ops
+    profiles: ["stream"]
+    env_file:
+      - ../.env
+    depends_on:
+      kafka1: { condition: service_healthy, required: false }
+      redis:  { condition: service_healthy, required: false }
+    ports:
+      - "8003:8003"
+    volumes:
+      - ../contracts:/contracts:ro
+    networks: [streampulse-net]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8003/health')"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # ==================== PROFILE: APP ====================
+  backend:
+    build:
+      context: ../backend
+    container_name: sp-backend
+    profiles: ["app"]
+    env_file:
+      - ../.env
+    depends_on:
+      kafka1: { condition: service_healthy, required: false }
+      redis:  { condition: service_healthy, required: false }
+    ports:
+      - "8000:8000"
+    volumes:
+      - ../data:/data:ro
+      - ../contracts:/contracts:ro
+    networks: [streampulse-net]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/api/health')"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  frontend:
+    build:
+      context: ../frontend
+    container_name: sp-frontend
+    profiles: ["app"]
+    depends_on:
+      backend: { condition: service_healthy }
+    ports:
+      - "5173:80"
+    networks: [streampulse-net]
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q --spider http://127.0.0.1/ || exit 1"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+
+  # ==================== PROFILE: BATCH (ON DEMAND) ====================
+  batch:
+    build:
+      context: ../spark
+    container_name: sp-batch
+    profiles: ["batch"]
+    env_file:
+      - ../.env
+    environment:
+      SPARK_DRIVER_MEMORY: 2g
+    depends_on:
+      redis: { condition: service_healthy, required: false }
+    ports:
+      - "4041:4041"
+    volumes:
+      - ../spark:/app/spark
+      - ../data:/data
+      - ivy-cache:/home/spark/.ivy2
+    networks: [streampulse-net]
+    command: ["python3", "/app/spark/batch/run.py"]
