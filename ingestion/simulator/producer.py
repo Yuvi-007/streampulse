@@ -1,4 +1,4 @@
-import json
+﻿import json
 import os
 import random
 import threading
@@ -112,7 +112,10 @@ class SimulatorEngine:
         self._stop_event.set()
         if self._thread and self._thread.is_alive():
             self._thread.join(timeout=5)
-        self.producer.flush(timeout=5)
+        self.producer.poll(0)
+        remaining = self.producer.flush(timeout=10)
+        if remaining > 0:
+            raise RuntimeError(f"Kafka producer flush timed out with {remaining} messages still queued")
         with self.lock:
             self.state["running"] = False
 
@@ -175,7 +178,8 @@ class SimulatorEngine:
             key=b"S-DEMO-001",
             value=payload_str.encode("utf-8"),
         )
-        self.producer.flush(timeout=5)
+        rem = self.producer.flush(timeout=10)
+        assert rem == 0, f'{rem} unsent'
         with self.lock:
             self.state["bad_events_injected"] += 1
             self.state["last_event_ts"] = utc_now_ms()
