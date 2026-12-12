@@ -1,0 +1,11 @@
+confluent-kafka
+fastapi
+uvicorn[standard]
+redis
+lightgbm
+scikit-learn
+pandas
+pyarrow
+numpy
+faker
+orjson

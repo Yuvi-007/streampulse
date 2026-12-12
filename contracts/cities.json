@@ -1,0 +1,82 @@
+{
+  "demo_pinned_viewer": {
+    "session_id": "S-DEMO-001",
+    "user_id": "U-00001",
+    "content_id": "MATCH-FINAL-001",
+    "cdn_node": "PUN-01",
+    "city": "Pune",
+    "device": "web"
+  },
+  "cdn_nodes": [
+    {
+      "cdn_node": "MUM-01",
+      "city": "Mumbai",
+      "region": "West",
+      "lat": 19.076,
+      "lon": 72.8777
+    },
+    {
+      "cdn_node": "MUM-02",
+      "city": "Mumbai",
+      "region": "West",
+      "lat": 19.1136,
+      "lon": 72.8697
+    },
+    {
+      "cdn_node": "PUN-01",
+      "city": "Pune",
+      "region": "West",
+      "lat": 18.5204,
+      "lon": 73.8567
+    },
+    {
+      "cdn_node": "DEL-01",
+      "city": "Delhi",
+      "region": "North",
+      "lat": 28.6139,
+      "lon": 77.209
+    },
+    {
+      "cdn_node": "BLR-01",
+      "city": "Bengaluru",
+      "region": "South",
+      "lat": 12.9716,
+      "lon": 77.5946
+    },
+    {
+      "cdn_node": "HYD-01",
+      "city": "Hyderabad",
+      "region": "South",
+      "lat": 17.385,
+      "lon": 78.4867
+    },
+    {
+      "cdn_node": "CHE-01",
+      "city": "Chennai",
+      "region": "South",
+      "lat": 13.0827,
+      "lon": 80.2707
+    },
+    {
+      "cdn_node": "KOL-01",
+      "city": "Kolkata",
+      "region": "East",
+      "lat": 22.5726,
+      "lon": 88.3639
+    },
+    {
+      "cdn_node": "AHM-01",
+      "city": "Ahmedabad",
+      "region": "West",
+      "lat": 23.0225,
+      "lon": 72.5714
+    },
+    {
+      "cdn_node": "JAI-01",
+      "city": "Jaipur",
+      "region": "North",
+      "lat": 26.9124,
+      "lon": 75.7873
+    }
+  ]
+}
