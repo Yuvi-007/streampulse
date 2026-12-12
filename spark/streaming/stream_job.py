@@ -1,6 +1,4 @@
-"""StreamPulse PySpark streaming job (L3 & L5 inside spark/)."""
-
-import json
+﻿import json
 import os
 from datetime import datetime, timezone
 from typing import Any
