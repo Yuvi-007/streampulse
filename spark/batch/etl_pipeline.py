@@ -23,6 +23,14 @@ def run_six_dq_checks(df: DataFrame) -> dict:
     }
 
 
+def _path_exists(spark: SparkSession, path: str) -> bool:
+    if os.path.exists(path):
+        return True
+    jvm_path = spark._jvm.org.apache.hadoop.fs.Path(path)
+    fs = jvm_path.getFileSystem(spark._jsc.hadoopConfiguration())
+    return bool(fs.exists(jvm_path))
+
+
 def run_batch_etl(spark: SparkSession):
     bronze_path = os.getenv("SPARK_BRONZE_PATH", "/data/bronze")
     silver_path = os.getenv("SPARK_SILVER_PATH", "/data/silver")
@@ -30,6 +38,10 @@ def run_batch_etl(spark: SparkSession):
     gold_cdn_path = os.getenv("SPARK_GOLD_CDN_PATH", "/data/gold/cdn_quality")
 
     spark.conf.set("spark.sql.parquet.compression.codec", "snappy")
+
+    if not _path_exists(spark, bronze_path):
+        print(f"BATCH_SKIPPED_MISSING_BRONZE: path={bronze_path}")
+        return
 
     bronze_df = spark.read.parquet(bronze_path)
     dq_report = run_six_dq_checks(bronze_df)
@@ -65,15 +77,3 @@ def run_batch_etl(spark: SparkSession):
         )
     )
     gold_cdn_df.write.mode("overwrite").partitionBy("event_date_utc").parquet(gold_cdn_path)
-
-
-if __name__ == "__main__":
-    spark_session = (
-        SparkSession.builder.appName("StreamPulseBatchETL")
-        .config("spark.sql.session.timeZone", "UTC")
-        .getOrCreate()
-    )
-    try:
-        run_batch_etl(spark_session)
-    finally:
-        spark_session.stop()
