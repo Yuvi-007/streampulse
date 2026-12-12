@@ -1,79 +1,56 @@
-﻿import os
-from pyspark.sql import DataFrame, SparkSession
+"""Data-quality checks for the daily batch (PROJECT_RULES section 8.3).
+
+Every check is reported in gold/_dq_report/dt=YYYY-MM-DD/report.json:
+  row count > 0; zero nulls in required fields (silver); bitrate in ladder;
+  buffering_ms in 0-10000; duplicates removed (count logged); event timestamps inside dt;
+  Gold row counts > 0.
+"""
+
+from typing import Any
+
+from pyspark.sql import DataFrame
 from pyspark.sql import functions as F
 
-
-def run_six_dq_checks(df: DataFrame) -> dict:
-    total_rows = df.count()
-    null_event_id = df.filter(F.col("event_id").isNull()).count()
-    null_ts = df.filter(F.col("event_ts").isNull()).count()
-    dup_event_id = total_rows - df.filter(F.col("event_id").isNotNull()).dropDuplicates(["event_id"]).count()
-    bad_rebuffer = df.filter((F.col("rebuffer_ratio") < 0.0) | (F.col("rebuffer_ratio") > 1.0)).count()
-    neg_watch = df.filter(F.col("watch_ms") < 0).count()
-    neg_bitrate = df.filter(F.col("bitrate_kbps") < 0).count()
-
-    return {
-        "total_rows": total_rows,
-        "dq1_null_event_id": null_event_id,
-        "dq2_null_event_ts": null_ts,
-        "dq3_duplicate_event_id": dup_event_id,
-        "dq4_out_of_range_rebuffer": bad_rebuffer,
-        "dq5_negative_watch_ms": neg_watch,
-        "dq6_negative_bitrate_kbps": neg_bitrate,
-    }
+BITRATE_LADDER = [400, 800, 1500, 3000, 6000]
+REQUIRED_FIELDS = ["session_id", "user_id", "content_id", "cdn_node", "city", "device",
+                   "bitrate_kbps", "buffering_ms", "dropped_frames", "event", "timestamp", "event_ts"]
 
 
-def run_batch_etl(spark: SparkSession):
-    bronze_path = os.getenv("SPARK_BRONZE_PATH", "/data/bronze")
-    silver_path = os.getenv("SPARK_SILVER_PATH", "/data/silver")
-    gold_watch_path = os.getenv("SPARK_GOLD_WATCH_PATH", "/data/gold/watch_time")
-    gold_cdn_path = os.getenv("SPARK_GOLD_CDN_PATH", "/data/gold/cdn_quality")
-
-    spark.conf.set("spark.sql.parquet.compression.codec", "snappy")
-
-    bronze_df = spark.read.parquet(bronze_path)
-    dq_report = run_six_dq_checks(bronze_df)
-    print("DQ_CHECK_SUMMARY:", {k: v for k, v in dq_report.items()})
-
-    silver_df = (
-        bronze_df.filter(F.col("event_id").isNotNull() & F.col("event_ts").isNotNull())
-        .filter((F.col("rebuffer_ratio") >= 0.0) & (F.col("rebuffer_ratio") <= 1.0))
-        .filter((F.col("watch_ms") >= 0) & (F.col("bitrate_kbps") >= 0))
-        .dropDuplicates(["event_id"])
-        .withColumn("event_date_utc", F.date_format(F.col("event_ts"), "yyyy-MM-dd"))
-        .withColumn("event_ts_utc_ms", F.date_format(F.col("event_ts"), "yyyy-MM-dd'T'HH:mm:ss.SSS'Z'"))
-    )
-
-    silver_df.write.mode("overwrite").partitionBy("event_date_utc").parquet(silver_path)
-
-    gold_watch_df = (
-        silver_df.groupBy("event_date_utc", "content_id")
-        .agg(
-            F.sum("watch_ms").alias("total_watch_ms"),
-            F.approx_count_distinct("user_id").alias("unique_viewers"),
-            F.count("*").alias("event_count"),
-        )
-    )
-    gold_watch_df.write.mode("overwrite").partitionBy("event_date_utc").parquet(gold_watch_path)
-
-    gold_cdn_df = (
-        silver_df.groupBy("event_date_utc", "cdn_node", "city")
-        .agg(
-            F.avg("rebuffer_ratio").alias("avg_rebuffer_ratio"),
-            F.avg("bitrate_kbps").alias("avg_bitrate_kbps"),
-            F.count("*").alias("event_count"),
-        )
-    )
-    gold_cdn_df.write.mode("overwrite").partitionBy("event_date_utc").parquet(gold_cdn_path)
+def _check(name: str, passed: bool, value: Any, expected: str) -> dict[str, Any]:
+    return {"name": name, "passed": bool(passed), "value": value, "expected": expected}
 
 
-if __name__ == "__main__":
-    spark_session = (
-        SparkSession.builder.appName("StreamPulseBatchETL")
-        .config("spark.sql.session.timeZone", "UTC")
-        .getOrCreate()
-    )
-    try:
-        run_batch_etl(spark_session)
-    finally:
-        spark_session.stop()
+def silver_checks(silver: DataFrame, dt: str) -> dict[str, int]:
+    """One pass over Silver for every per-row rule."""
+    null_any = F.lit(False)
+    for f in REQUIRED_FIELDS:
+        null_any = null_any | F.col(f).isNull()
+    row = silver.agg(
+        F.count(F.lit(1)).alias("rows"),
+        F.sum(F.when(null_any, 1).otherwise(0)).alias("null_rows"),
+        F.sum(F.when(~F.col("bitrate_kbps").isin(BITRATE_LADDER), 1).otherwise(0)).alias("bad_bitrate"),
+        F.sum(F.when(~F.col("buffering_ms").between(0, 10_000), 1).otherwise(0)).alias("bad_buffering"),
+        F.sum(F.when(F.date_format("event_ts", "yyyy-MM-dd") != F.lit(dt), 1).otherwise(0)).alias("outside_dt"),
+        F.countDistinct("session_id", "timestamp").alias("distinct_keys"),
+    ).first()
+    return {k: int(row[k] or 0) for k in row.asDict()}
+
+
+def build_checks(dt: str, input_rows: int, silver: dict[str, int], duplicates_removed: int,
+                 watch_rows: int, cdn_rows: int) -> list[dict[str, Any]]:
+    has_heartbeats = silver["rows"] > 0
+    return [
+        _check("input_row_count", input_rows > 0, input_rows, "> 0"),
+        _check("silver_required_nulls", silver["null_rows"] == 0, silver["null_rows"], "== 0"),
+        _check("silver_bitrate_in_ladder", silver["bad_bitrate"] == 0, silver["bad_bitrate"],
+               f"0 rows outside {BITRATE_LADDER}"),
+        _check("silver_buffering_ms_in_range", silver["bad_buffering"] == 0, silver["bad_buffering"],
+               "0 rows outside 0-10000"),
+        _check("silver_duplicates_removed", silver["distinct_keys"] == silver["rows"],
+               {"removed": duplicates_removed, "remaining": silver["rows"] - silver["distinct_keys"]},
+               "0 duplicate (session_id, timestamp) left"),
+        _check("silver_event_ts_inside_dt", silver["outside_dt"] == 0, silver["outside_dt"], f"all rows on {dt}"),
+        _check("gold_watch_time_rows", watch_rows > 0, watch_rows, "> 0"),
+        _check("gold_cdn_quality_rows", cdn_rows > 0 or not has_heartbeats, cdn_rows,
+               "> 0 (n/a when the day has no heartbeats)"),
+    ]
