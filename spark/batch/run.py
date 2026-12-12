@@ -1,6 +1,11 @@
 ﻿import glob
 import os
 import sys
+from pathlib import Path
+
+spark_pkg_dir = str(Path(__file__).resolve().parents[1])
+if spark_pkg_dir not in sys.path:
+    sys.path.insert(0, spark_pkg_dir)
 
 for spark_root in [os.getenv("SPARK_HOME", "/opt/spark"), "/opt/spark", "/usr/local/spark"]:
     py_dir = os.path.join(spark_root, "python")
