@@ -31,11 +31,7 @@ def main() -> None:
     )
     spark.sparkContext.setLogLevel(os.getenv("SPARK_LOG_LEVEL", "WARN"))
     try:
-        run_batch_etl(
-            spark=spark,
-            input_path=os.getenv("BATCH_INPUT_PATH", "/data/bronze"),
-            output_path=os.getenv("BATCH_OUTPUT_PATH", "/data/gold"),
-        )
+        run_batch_etl(spark)
     finally:
         spark.stop()
 
