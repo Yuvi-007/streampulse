@@ -6,35 +6,58 @@ import { istTime, useNow } from './lib/time'
 
 function Clock() {
   const now = useNow(1000)
-  return <span className="num font-mono text-xs text-slate-400">{istTime(now)} IST</span>
+  return (
+    <span className="num hidden text-xs text-dim sm:inline" title="India Standard Time">
+      {istTime(now)} IST
+    </span>
+  )
 }
 
+const PAGES = [
+  { to: '/noc', label: 'Control room', hint: 'What the operations team sees' },
+  { to: '/viewer', label: 'Viewer app', hint: 'What one fan sees on their screen' },
+  { to: '/insights', label: 'Daily reports', hint: 'Yesterday’s numbers from the batch pipeline' },
+]
+
 const link = ({ isActive }) =>
-  `rounded-md px-3 py-1.5 text-sm font-medium transition ${isActive ? 'bg-slate-800 text-white' : 'text-slate-400 hover:text-slate-100'}`
+  `rounded-full px-3.5 py-1.5 text-[13px] font-medium transition whitespace-nowrap ${
+    isActive ? 'bg-white text-ink' : 'text-dim hover:text-fg'
+  }`
+
+export function Logo({ className = 'h-7 w-7' }) {
+  return (
+    <svg viewBox="0 0 32 32" className={className} aria-hidden="true">
+      <rect width="32" height="32" rx="9" fill="#16181b" />
+      <path d="M4 17h6l3-8 5 15 3-7h7" stroke="#2dd4bf" strokeWidth="2.6" fill="none" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  )
+}
 
 export default function App() {
   return (
     <div className="min-h-screen">
-      <header className="sticky top-0 z-40 border-b border-slate-800/80 bg-slate-950/80 backdrop-blur">
-        <div className="mx-auto flex max-w-[1600px] items-center justify-between gap-4 px-4 py-2.5">
-          <div className="flex items-center gap-6">
-            <span className="flex items-center gap-2 text-sm font-semibold tracking-tight text-white">
-              <svg viewBox="0 0 32 32" className="h-6 w-6" aria-hidden="true">
-                <rect width="32" height="32" rx="8" fill="#0f172a" />
-                <path d="M4 17h6l3-8 5 15 3-7h7" stroke="#34d399" strokeWidth="3" fill="none" strokeLinecap="round" strokeLinejoin="round" />
-              </svg>
-              StreamPulse
+      <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:rounded-full focus:bg-white focus:px-4 focus:py-2 focus:text-ink">
+        Skip to content
+      </a>
+      <header className="sticky top-0 z-40 border-b border-line/70 bg-ink/80 backdrop-blur-md">
+        <div className="mx-auto flex max-w-[1440px] items-center justify-between gap-4 px-4 py-3 sm:px-6">
+          <div className="flex min-w-0 items-center gap-6">
+            <span className="flex items-center gap-2.5">
+              <Logo />
+              <span className="font-display text-[17px] font-semibold text-fg">StreamPulse</span>
             </span>
-            <nav className="flex gap-1">
-              <NavLink to="/noc" className={link}>NOC</NavLink>
-              <NavLink to="/viewer" className={link}>Viewer</NavLink>
-              <NavLink to="/insights" className={link}>Insights</NavLink>
+            <nav className="flex gap-1 overflow-x-auto scrollbar-thin" aria-label="Pages">
+              {PAGES.map((p) => (
+                <NavLink key={p.to} to={p.to} className={link} title={p.hint}>
+                  {p.label}
+                </NavLink>
+              ))}
             </nav>
           </div>
           <Clock />
         </div>
       </header>
-      <main className="mx-auto max-w-[1600px] px-4 py-4">
+      <main id="main" className="mx-auto max-w-[1440px] px-4 pt-6 pb-16 sm:px-6">
         <Routes>
           <Route path="/" element={<Navigate to="/noc" replace />} />
           <Route path="/noc" element={<Noc />} />

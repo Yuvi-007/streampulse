@@ -1,28 +1,72 @@
+@import "@fontsource-variable/geist";
+@import "@fontsource-variable/bricolage-grotesque";
 @import "tailwindcss";
 
 @theme {
-  --font-sans: "Inter", "Segoe UI", ui-sans-serif, system-ui, sans-serif;
-  --font-mono: "JetBrains Mono", "Cascadia Mono", ui-monospace, SFMono-Regular, monospace;
+  --font-sans: "Geist Variable", "Segoe UI", ui-sans-serif, system-ui, sans-serif;
+  --font-display: "Bricolage Grotesque Variable", "Geist Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "Geist Variable", ui-sans-serif, system-ui, sans-serif;
+
+  /* Surfaces: true black stage, neutral (not blue) greys */
+  --color-ink: #050506;
+  --color-panel: #0d0e10;
+  --color-raised: #16181b;
+  --color-line: #23262b;
+  --color-line-strong: #33373d;
+  --color-fg: #eeeff1;
+  --color-dim: #a0a5ad;
+  --color-faint: #6b7079;
+
+  /* Signal colours: teal = streams are smooth, orange = viewers are suffering */
+  --color-ok: #2dd4bf;
+  --color-warn: #f5b544;
+  --color-bad: #ff6a3d;
+  --color-info: #8ab4ff;
 }
 
 :root {
   color-scheme: dark;
 }
 
+html {
+  scroll-behavior: smooth;
+}
+
 body {
-  @apply bg-slate-950 text-slate-200 antialiased;
-  background-image: radial-gradient(1200px 600px at 10% -10%, rgb(16 185 129 / 0.06), transparent),
-    radial-gradient(900px 500px at 110% 0%, rgb(56 189 248 / 0.05), transparent);
+  @apply bg-ink font-sans text-fg antialiased;
   min-height: 100vh;
+}
+
+::selection {
+  background: rgb(45 212 191 / 0.3);
 }
 
 .num {
   font-variant-numeric: tabular-nums;
 }
 
+.font-display {
+  font-optical-sizing: auto;
+  letter-spacing: -0.025em;
+}
+
+/* Hero glow: two soft light sources whose colour follows the live health of the match. */
+.stage-glow {
+  position: absolute;
+  inset: -40% -10% auto -10%;
+  height: 180%;
+  pointer-events: none;
+  background:
+    radial-gradient(38% 50% at 15% 75%, var(--glow-a), transparent 70%),
+    radial-gradient(38% 50% at 85% 75%, var(--glow-b), transparent 70%);
+  filter: blur(24px);
+  opacity: 0.85;
+  transition: background 1.2s ease;
+}
+
 @keyframes pop {
   0% { transform: scale(1); }
-  40% { transform: scale(1.18); }
+  40% { transform: scale(1.15); }
   100% { transform: scale(1); }
 }
 .animate-pop {
@@ -30,20 +74,33 @@ body {
 }
 
 @keyframes slide-in {
-  from { transform: translateY(8px); opacity: 0; }
+  from { transform: translateY(6px); opacity: 0; }
   to { transform: translateY(0); opacity: 1; }
 }
 .animate-slide-in {
-  animation: slide-in 220ms ease-out;
+  animation: slide-in 240ms ease-out;
 }
 
 @keyframes sweep {
   from { transform: translateX(-100%); }
-  to { transform: translateX(100%); }
+  to { transform: translateX(300%); }
 }
 .animate-sweep {
-  animation: sweep 3.2s linear infinite;
+  animation: sweep 4s linear infinite;
 }
 
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  .animate-pop, .animate-slide-in, .animate-sweep, .animate-ping, .animate-spin {
+    animation: none !important;
+  }
+}
+
+.scrollbar-thin { scrollbar-width: thin; scrollbar-color: #33373d transparent; }
 .scrollbar-thin::-webkit-scrollbar { height: 6px; width: 6px; }
-.scrollbar-thin::-webkit-scrollbar-thumb { background: rgb(51 65 85); border-radius: 3px; }
+.scrollbar-thin::-webkit-scrollbar-thumb { background: #33373d; border-radius: 3px; }
+
+:focus-visible {
+  outline: 2px solid var(--color-ok);
+  outline-offset: 2px;
+}

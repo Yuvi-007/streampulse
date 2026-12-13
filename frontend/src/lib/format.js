@@ -38,15 +38,33 @@ export function ratioTone(ratio) {
 }
 
 export const TONE_TEXT = {
-  good: 'text-emerald-400',
-  warn: 'text-amber-300',
-  bad: 'text-rose-400',
-  muted: 'text-slate-500',
+  good: 'text-ok',
+  warn: 'text-warn',
+  bad: 'text-bad',
+  muted: 'text-faint',
 }
 
 export const TONE_FILL = {
-  good: '#34d399',
-  warn: '#fbbf24',
-  bad: '#fb7185',
-  muted: '#64748b',
+  good: '#2dd4bf',
+  warn: '#f5b544',
+  bad: '#ff6a3d',
+  muted: '#6b7079',
+}
+
+/** Plain-language name for a buffering level, used in legends and status chips. */
+export const TONE_WORD = {
+  good: 'Smooth',
+  warn: 'Some buffering',
+  bad: 'Struggling',
+  muted: 'No data',
+}
+
+/** "2.6 Mbps" for bitrates at or above 1000 kbps, otherwise "800 kbps". */
+export function fmtBitrate(kbps) {
+  if (!isNum(kbps)) return '—'
+  return kbps >= 1000 ? `${(kbps / 1000).toFixed(1)} Mbps` : `${Math.round(kbps)} kbps`
+}
+
+export function plural(n, one, many = `${one}s`) {
+  return `${fmtInt(n)} ${n === 1 ? one : many}`
 }
