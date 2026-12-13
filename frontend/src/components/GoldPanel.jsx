@@ -9,23 +9,23 @@ const TABLES = {
     label: 'Watch time',
     columns: [
       ['title', 'Title'],
-      ['language', 'Lang'],
+      ['language', 'Language'],
       ['city', 'City'],
-      ['watch_minutes', 'Minutes', fmtInt],
+      ['watch_minutes', 'Minutes watched', fmtInt],
       ['sessions', 'Sessions', fmtInt],
-      ['unique_viewers', 'Viewers', fmtInt],
+      ['unique_viewers', 'Unique viewers', fmtInt],
     ],
   },
   cdn_quality: {
-    label: 'CDN quality',
+    label: 'Server quality',
     columns: [
-      ['cdn_node', 'Node'],
+      ['cdn_node', 'Server'],
       ['city', 'City'],
       ['heartbeats', 'Heartbeats', fmtInt],
-      ['rebuffer_ratio', 'Rebuffer', (v) => fmtPct(v)],
+      ['rebuffer_ratio', 'Buffering', (v) => fmtPct(v)],
       ['avg_bitrate_kbps', 'Avg kbps', fmtInt],
-      ['p95_buffering_ms', 'p95 buf ms', fmtInt],
-      ['alert_minutes', 'Alert min', fmtInt],
+      ['p95_buffering_ms', 'Worst stalls (ms)', fmtInt],
+      ['alert_minutes', 'Minutes in alert', fmtInt],
     ],
   },
 }
@@ -52,7 +52,7 @@ export default function GoldPanel({ limit = 8, initialTable = 'watch_time', show
   const { data, error, loading } = state
   const spec = TABLES[table]
   const dq = data?.dq
-  const select = 'rounded-md border border-slate-700 bg-slate-950 px-2 py-1 text-xs text-slate-200'
+  const select = 'rounded-full border border-line-strong bg-raised px-3 py-1.5 text-xs text-fg'
 
   return (
     <div className="flex h-full flex-col gap-3">
@@ -63,55 +63,56 @@ export default function GoldPanel({ limit = 8, initialTable = 'watch_time', show
               key={key}
               type="button"
               onClick={() => setTable(key)}
-              className={`rounded-md px-2.5 py-1 text-xs font-medium ${table === key ? 'bg-sky-500/20 text-sky-200' : 'text-slate-400 hover:bg-slate-800'}`}
+              aria-pressed={table === key}
+              className={`rounded-full px-3.5 py-1.5 text-xs font-medium transition ${table === key ? 'bg-white text-ink' : 'border border-line-strong text-dim hover:text-fg'}`}
             >
               {t.label}
             </button>
           ))}
-        <select className={select} value={dt} onChange={(e) => setDt(e.target.value)} aria-label="Partition date">
-          <option value="latest">dt = latest</option>
+        <select className={select} value={dt} onChange={(e) => setDt(e.target.value)} aria-label="Report day">
+          <option value="latest">Latest day</option>
           {(data?.available_dts || []).map((d) => (
             <option key={d} value={d}>
-              dt = {d}
+              {istDate(d)}
             </option>
           ))}
         </select>
         {dq && (
           <span
-            className={`rounded-full px-2 py-0.5 text-[10px] font-medium ${dq.passed === dq.total ? 'bg-emerald-500/15 text-emerald-300' : 'bg-rose-500/15 text-rose-300'}`}
+            className={`cursor-help rounded-full px-2.5 py-1 text-[11px] font-medium ${dq.passed === dq.total ? 'bg-ok/10 text-ok' : 'bg-bad/10 text-bad'}`}
             title={dq.checks.map((c) => `${c.passed ? '✓' : '✗'} ${c.name}`).join('\n')}
           >
-            DQ {dq.passed}/{dq.total} checks
+            {dq.passed} of {dq.total} data-quality checks passed
           </span>
         )}
         {data && (
-          <span className="ml-auto text-[11px] text-slate-500">
-            {istDate(data.dt)} · {fmtInt(data.total_rows)} rows · report {istTime(dq?.generated_at)} IST
+          <span className="num ml-auto text-xs text-faint">
+            {istDate(data.dt)}, {fmtInt(data.total_rows)} rows, checked at {istTime(dq?.generated_at)} IST
           </span>
         )}
       </div>
 
       {error ? (
-        <Empty>Gold unavailable: {error}</Empty>
+        <Empty>The daily report could not be loaded ({error}). Run the batch ETL to create it, then refresh.</Empty>
       ) : !data ? (
-        <Empty>{loading ? 'Loading Gold partition…' : 'No data'}</Empty>
+        <Empty>{loading ? 'Loading the daily report…' : 'No report for this day yet.'}</Empty>
       ) : (
         <div className="overflow-x-auto scrollbar-thin">
-          <table className="w-full text-left text-xs">
-            <thead className="text-[10px] tracking-wide text-slate-500 uppercase">
-              <tr>
+          <table className="w-full text-left text-[13px]">
+            <thead className="text-xs text-faint">
+              <tr className="border-b border-line">
                 {spec.columns.map(([key, label, fmt]) => (
-                  <th key={key} className={`pb-2 font-medium ${fmt ? 'text-right' : ''}`}>
+                  <th key={key} className={`px-1 pb-2 font-normal whitespace-nowrap ${fmt ? 'text-right' : ''}`}>
                     {label}
                   </th>
                 ))}
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-800/70">
+            <tbody className="divide-y divide-line/60">
               {data.rows.map((row, i) => (
                 <tr key={i}>
                   {spec.columns.map(([key, , fmt]) => (
-                    <td key={key} className={`max-w-48 truncate py-1.5 ${fmt ? 'num text-right' : 'text-slate-300'}`} title={String(row[key] ?? '')}>
+                    <td key={key} className={`max-w-56 truncate px-1 py-2 ${fmt ? 'num text-right text-fg' : 'text-dim'}`} title={String(row[key] ?? '')}>
                       {fmt ? fmt(row[key]) : row[key] ?? '—'}
                     </td>
                   ))}
@@ -120,8 +121,8 @@ export default function GoldPanel({ limit = 8, initialTable = 'watch_time', show
             </tbody>
           </table>
           {isNum(data.total_rows) && data.total_rows > data.rows.length && (
-            <div className="mt-2 text-[11px] text-slate-500">
-              Showing top {data.rows.length} of {fmtInt(data.total_rows)} ({fmtOne((100 * data.rows.length) / data.total_rows)}%)
+            <div className="mt-3 text-xs text-faint">
+              Showing the top {data.rows.length} of {fmtInt(data.total_rows)} ({fmtOne((100 * data.rows.length) / data.total_rows)}%)
             </div>
           )}
         </div>

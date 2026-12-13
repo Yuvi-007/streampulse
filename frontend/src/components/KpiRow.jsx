@@ -1,65 +1,71 @@
 import { LivePill } from './Panel'
 import { fmtInt, fmtMs, fmtOne, isNum } from '../lib/format'
 
-function Tile({ label, value, unit, hint, tone = 'text-slate-100', at }) {
+function Tile({ label, value, unit, goal, ok, explain, at }) {
+  const tone = ok === undefined ? 'text-fg' : ok ? 'text-ok' : 'text-bad'
   return (
-    <div className="flex min-w-0 flex-col justify-between gap-2 rounded-xl border border-slate-800 bg-slate-900/60 px-4 py-3">
-      <div className="flex flex-wrap items-center justify-between gap-1">
-        <span className="text-[11px] font-medium tracking-wide text-slate-400 uppercase">{label}</span>
+    <div className="flex min-w-0 flex-col gap-2 rounded-xl border border-line bg-raised/40 px-4 py-3.5">
+      <div className="flex items-start justify-between gap-2">
+        <span className="text-[13px] font-medium text-fg">{label}</span>
         <LivePill at={at} />
       </div>
-      <div className={`num truncate text-2xl font-semibold ${tone}`}>
+      <div className={`num font-display text-3xl font-semibold ${tone}`}>
         {value}
-        {unit && <span className="ml-1 text-sm font-normal text-slate-500">{unit}</span>}
+        {unit && <span className="ml-1.5 font-sans text-sm font-normal text-faint">{unit}</span>}
       </div>
-      <div className="truncate text-[11px] text-slate-500">{hint}</div>
+      <p className="text-xs leading-snug text-dim">{explain}</p>
+      {goal && (
+        <p className="text-xs text-faint">
+          {ok === undefined ? '' : ok ? 'On target. ' : 'Over target. '}
+          {goal}
+        </p>
+      )}
     </div>
   )
 }
 
-/** Metrics panel: live viewers, events/s, consumer lag, e2e p95, AI p95, open alerts. */
-export default function KpiRow({ metrics, viewers, alerts, atRisk, ts }) {
+/** How fast the pipeline turns player heartbeats into this screen (ch:metrics). */
+export default function KpiRow({ metrics, ts }) {
   const m = metrics || {}
   const e2e = m.e2e_p95_ms
   const ai = m.ai_p95_ms
   const lag = m.consumer_lag
   return (
-    <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
-      <Tile label="Live viewers" value={fmtInt(viewers)} hint="sum of CDN node viewers · 1-min window" at={ts.qoe} />
+    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
       <Tile
-        label="Events / s"
+        label="Player heartbeats per second"
         value={fmtOne(m.events_per_s)}
-        hint={`sim ${fmtOne(m.sim_eps)} · stream ${fmtOne(m.stream_eps)} rows/s`}
+        explain={`Every player reports its health every few seconds. ${isNum(m.stream_eps) ? `The stream processor handles ${fmtOne(m.stream_eps)} rows a second.` : ''}`}
         at={ts.metrics}
       />
       <Tile
-        label="Consumer lag"
+        label="Messages waiting in line"
         value={fmtInt(lag)}
-        unit="msgs"
-        hint={`${isNum(m.partitions) ? m.partitions : '—'} partitions · target < 10,000`}
-        tone={isNum(lag) && lag >= 10000 ? 'text-rose-400' : 'text-slate-100'}
+        unit="messages"
+        explain={`Heartbeats queued in Kafka across ${isNum(m.partitions) ? m.partitions : '—'} partitions, not yet processed.`}
+        goal="Goal: under 10,000"
+        ok={isNum(lag) ? lag < 10000 : undefined}
         at={ts.metrics}
       />
       <Tile
-        label="E2E p95"
+        label="Delay to this screen"
         value={fmtMs(e2e)}
-        hint="event → screen · target < 3 s"
-        tone={!isNum(e2e) ? 'text-slate-500' : e2e < 3000 ? 'text-emerald-400' : 'text-rose-400'}
+        explain="Time from a viewer’s player sending a heartbeat to it showing up here (95th percentile)."
+        goal="Goal: under 3 seconds"
+        ok={isNum(e2e) ? e2e < 3000 : undefined}
         at={ts.metrics}
       />
       <Tile
-        label="AI p95"
+        label="AI decision time"
         value={fmtMs(ai)}
-        hint={isNum(ai) ? `${fmtOne(m.ai_scored_ps)} scored/s · target < 500 ms` : 'no metrics:ml from ml-scorer yet'}
-        tone={!isNum(ai) ? 'text-slate-500' : ai < 500 ? 'text-emerald-400' : 'text-rose-400'}
+        explain={
+          isNum(ai)
+            ? `How long the churn model takes to score a viewer. Scoring ${fmtOne(m.ai_scored_ps)} viewers a second.`
+            : 'Waiting for the first timing report from the AI scorer.'
+        }
+        goal="Goal: under 500 ms"
+        ok={isNum(ai) ? ai < 500 : undefined}
         at={isNum(ai) ? ts.metrics : null}
-      />
-      <Tile
-        label="Open alerts"
-        value={fmtInt(alerts)}
-        hint={`at-risk ${fmtInt(atRisk?.count)} · recovered ${fmtInt(atRisk?.recovered)}`}
-        tone={alerts > 0 ? 'text-rose-400' : 'text-emerald-400'}
-        at={ts.qoe}
       />
     </div>
   )
