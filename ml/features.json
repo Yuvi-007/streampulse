@@ -1,26 +1,84 @@
 {
-  "schema_version": "0.1.0-draft",
+  "schema_version": "1.0.0",
   "timezone": "UTC",
   "timestamp_format": "ISO-8601-ms",
   "rerank_service": {
     "method": "GET",
     "path": "/rerank/{user_id}",
     "port_env": "ML_SCORER_PORT",
-    "default_port": 8002
+    "default_port": 8002,
+    "top_k": 10,
+    "formula": "norm(als_score) + 0.3*genre_affinity_15m + 0.2*language_match_15m + 0.1*trending_boost - 1.0*already_watched_today",
+    "action_weights": {
+      "share": 3,
+      "like": 2,
+      "watchlist": 2,
+      "click_recommendation": 1,
+      "search": 1
+    }
   },
   "redis_inputs": {
     "recent_interactions_key_pattern": "recent:{user_id}",
     "recent_item_format": "content_id|action",
-    "als_recs_key_pattern": "rec:als:{user_id}",
+    "als_recs_key_pattern": "rec:{user_id}",
     "popular_fallback_key_pattern": "rec:popular:{language}",
+    "catalog_key_pattern": "catalog:{content_id}",
+    "trending_key": "trending:10m",
+    "node_qoe_key": "snap:qoe:cdn",
     "pubsub_channels_published": [
       "ch:actions",
       "ch:atrisk"
     ]
   },
-  "features": {
-    "churn": [],
-    "rerank": []
+  "redis_outputs": {
+    "session_key_pattern": "session:{session_id}",
+    "session_ttl_s": 120,
+    "atrisk_key": "atrisk:sessions",
+    "recovered_key": "recovered:count",
+    "metrics_key": "metrics:ml"
   },
-  "todo": "Populate feature definitions, types, and sources after 0:00 kick-off."
+  "churn_model": {
+    "model_version": "churn-lgbm-v1",
+    "artifact": "/data/models/churn-lgbm-v1.txt",
+    "training_data": "/data/history/session_logs/",
+    "label": "quit_within_2min",
+    "atrisk_threshold": 0.3,
+    "recovered_threshold": 0.2,
+    "action": "LOWER_BITRATE one ladder step, at most once per 60 s per session",
+    "bitrate_ladder_kbps": [400, 800, 1500, 3000, 6000]
+  },
+  "als_model": {
+    "model_version": "als-implicit-v1",
+    "artifact": "/data/models/als-implicit-v1/",
+    "training_data": "/data/history/viewing_history/",
+    "params": {
+      "rank": 16,
+      "maxIter": 8,
+      "regParam": 0.1,
+      "alpha": 10.0,
+      "implicitPrefs": true
+    },
+    "confidence": "log1p(sum(watch_minutes)) per (user_id, content_id)",
+    "top_n": 50,
+    "active_users": "5,000-10,000 most active, always including U-00001"
+  },
+  "features": {
+    "churn": [
+      {"name": "rebuffer_ratio_60s", "type": "float", "source": "player_heartbeat", "definition": "sum(buffering_ms) / (heartbeats x 10000) over the session's last 60 s"},
+      {"name": "buffer_events_60s", "type": "int", "source": "player_heartbeat", "definition": "heartbeats with buffering_ms > 0 in the last 60 s"},
+      {"name": "avg_bitrate_60s", "type": "float", "source": "player_heartbeat", "definition": "mean bitrate_kbps over the last 60 s"},
+      {"name": "bitrate_drop_pct", "type": "float", "source": "player_heartbeat", "definition": "(peak bitrate in the last 60 s - current bitrate) / that peak"},
+      {"name": "dropped_frames_60s", "type": "int", "source": "player_heartbeat", "definition": "sum(dropped_frames) over the last 60 s"},
+      {"name": "session_age_min", "type": "float", "source": "player_heartbeat", "definition": "minutes since the session's first heartbeat"},
+      {"name": "device", "type": "categorical", "source": "player_heartbeat", "definition": "android=0, ios=1, web=2, smart_tv=3"},
+      {"name": "node_rebuffer_ratio", "type": "float", "source": "snap:qoe:cdn (training: same 1-min window rebuilt from session logs)", "definition": "current 1-minute rebuffer ratio of the session's cdn_node"}
+    ],
+    "rerank": [
+      {"name": "als_score", "type": "float", "source": "rec:{user_id} or rec:popular:{language}", "definition": "min-max normalised over the candidate list"},
+      {"name": "genre_affinity_15m", "type": "float", "source": "recent:{user_id} + catalog:{content_id}", "definition": "weighted actions on the candidate's best genre / max genre weight"},
+      {"name": "language_match_15m", "type": "float", "source": "recent:{user_id} + catalog:{content_id}", "definition": "weighted actions in the candidate's language / total weight"},
+      {"name": "trending_boost", "type": "float", "source": "trending:10m", "definition": "growth / max growth, 0 when not trending"},
+      {"name": "already_watched_today", "type": "binary", "source": "player_heartbeat (ml-scorer, UTC day)", "definition": "1 if the user streamed this title today"}
+    ]
+  }
 }
