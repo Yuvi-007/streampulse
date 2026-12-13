@@ -7,7 +7,7 @@ export default function Insights() {
       <div className="max-w-2xl">
         <h1 className="font-display text-3xl font-semibold text-white sm:text-4xl">Daily reports</h1>
         <p className="mt-2 text-[15px] leading-relaxed text-dim">
-          Every night a batch job cleans the raw viewing events and builds summary tables. Each report is checked for data quality before it lands here.
+          Every night a batch job cleans the raw viewing events and builds summary tables. Each report is checked for data quality before it is published. The tables are stored in Parquet format in the lake and can be queried with DuckDB. The reports are available for the last 30 days.
         </p>
       </div>
       <Panel
